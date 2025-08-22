@@ -1,0 +1,862 @@
+
+PROJECT: React + Django + Bootstrap Music Player
+=================================================
+
+Author: (Jonnalagadda yaswanth krishna )
+Date: (20-08-2035)
+Repo: (https://github.com/Yaswanth332/player.git)
+License: MIT (recommended)
+
+--------------------------------------------------------------------
+0) OVERVIEW
+--------------------------------------------------------------------
+You will build a full-stack Music Player web app with:
+- Frontend: React + Bootstrap
+- Backend: Django + Django REST Framework (DRF)
+- Database: PostgreSQL/MySQL (SQLite for local dev is fine)
+- Auth: JWT via djangorestframework-simplejwt (or Django sessions)
+- Storage: Local /media in dev; optional AWS S3 in production
+- Player: HTML5 Audio element controlled by React
+
+Deliverables:
+- Working app with authentication, upload, playback, playlists, queue
+- Clean README, API docs, linted code, tests, Dockerized deploy
+
+--------------------------------------------------------------------
+1) PREREQUISITES & TOOLS
+--------------------------------------------------------------------
+Install:
+- Python 3.10+
+- Node.js LTS + npm (or yarn/pnpm)
+- Git & GitHub
+- PostgreSQL/MySQL (optional for dev; SQLite acceptable for MVP)
+- Postman or Insomnia (API testing)
+- Docker (optional but recommended for deployment)
+-help me to install all the dependencies using the requirements.txt file
+--------------------------------------------------------------------
+2) REPO INITIALIZATION & MONOREPO STRUCTURE
+--------------------------------------------------------------------
+mkdir music-player-app && cd music-player-app
+git init
+echo "node_modules/
+venv/
+.env
+.env.*
+__pycache__/
+media/
+staticfiles/
+dist/
+build/" > .gitignore
+
+Project layout (monorepo):
+.
+├── backend/
+├── frontend/
+├── docs/
+├── .gitignore
+├── README.md
+└── project_info.txt  <-- this file
+
+Create a LICENSE (MIT) and fill README later.
+
+--------------------------------------------------------------------
+2) REPO INITIALIZATION & MONOREPO STRUCTURE
+--------------------------------------------------------------------
+mkdir music-player-app && cd music-player-app
+git init
+echo "node_modules/
+venv/
+.env
+.env.*
+__pycache__/
+media/
+staticfiles/
+dist/
+build/" > .gitignore
+
+
+
+
+Recommended VS Code extensions:
+- Python, Pylance
+- Django, Django Template support
+- ESLint, Prettier
+- EditorConfig
+- REST Client (optional)
+
+--------------------------------------------------------------------
+2) REPO INITIALIZATION & MONOREPO STRUCTURE
+--------------------------------------------------------------------
+mkdir music-player-app && cd music-player-app
+git init
+echo "node_modules/
+venv/
+.env
+.env.*
+__pycache__/
+media/
+staticfiles/
+dist/
+build/" > .gitignore
+
+Project layout (monorepo):
+.
+├── backend/
+├── frontend/
+├── docs/
+├── .gitignore
+├── README.md
+└── project_info.txt  <-- this file
+
+Create a LICENSE (MIT) and fill README later.
+
+--------------------------------------------------------------------
+3) BACKEND: DJANGO + DRF SETUP
+--------------------------------------------------------------------
+# Create and activate virtual environment
+python -m venv venv
+# Windows: venv\Scripts\activate
+# macOS/Linux:
+source venv/bin/activate
+
+# Install dependencies
+pip install django djangorestframework djangorestframework-simplejwt django-cors-headers pillow mutagen python-dotenv
+# Optional (filters, pagination, docs, DB drivers)
+pip install django-filter drf-spectacular
+# For Postgres: pip install psycopg2-binary
+# For MySQL: pip install mysqlclient
+
+# Start project & app
+django-admin startproject config backend
+cd backend
+python manage.py startapp music
+
+Create .env in backend root:
+--------------------------------------------------
+SECRET_KEY=change-me
+DEBUG=True
+ALLOWED_HOSTS=*
+DATABASE_URL=sqlite:///db.sqlite3  # or use Postgres/MySQL vars
+CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+# JWT settings (optional overrides)
+ACCESS_TOKEN_LIFETIME_MIN=60
+REFRESH_TOKEN_LIFETIME_DAYS=7
+--------------------------------------------------
+
+Install python-dotenv loading (optional): put at top of config/settings.py
+--------------------------------------------------
+from pathlib import Path
+import os
+from datetime import timedelta
+
+from dotenv import load_dotenv
+load_dotenv()  # loads .env
+BASE_DIR = Path(__file__).resolve().parent.parent
+--------------------------------------------------
+
+config/settings.py (key additions):
+--------------------------------------------------
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # Third-party
+    "rest_framework",
+    "corsheaders",
+    "drf_spectacular",
+    # Local
+    "music",
+]
+
+MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+# CORS
+CORS_ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if os.getenv("CORS_ALLOWED_ORIGINS") else []
+CORS_ALLOW_CREDENTIALS = True
+
+# Static & media
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+# DRF
+REST_FRAMEWORK = {
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticatedOrReadOnly",
+    ),
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(os.getenv("ACCESS_TOKEN_LIFETIME_MIN", 60))),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(os.getenv("REFRESH_TOKEN_LIFETIME_DAYS", 7))),
+}
+
+# Database (SQLite by default; use dj-database-url for prod if you like)
+# Example SQLite (dev)
+DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+--------------------------------------------------
+
+config/urls.py:
+--------------------------------------------------
+from django.contrib import admin
+from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/", include("music.urls")),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+--------------------------------------------------
+
+music/models.py (MVP):
+--------------------------------------------------
+from django.db import models
+from django.contrib.auth.models import User
+
+class Song(models.Model):
+    title = models.CharField(max_length=255)
+    artist = models.CharField(max_length=255, blank=True, default="")
+    album = models.CharField(max_length=255, blank=True, default="")
+    genre = models.CharField(max_length=100, blank=True, default="")
+    duration_seconds = models.PositiveIntegerField(default=0)
+    audio_file = models.FileField(upload_to="songs/")
+    cover_image = models.ImageField(upload_to="covers/", blank=True, null=True)
+    uploaded_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="songs")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.title} - {self.artist}"
+
+class Playlist(models.Model):
+    name = models.CharField(max_length=255)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="playlists")
+    songs = models.ManyToManyField(Song, through="PlaylistSong", related_name="playlists")
+    is_public = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+class PlaylistSong(models.Model):
+    playlist = models.ForeignKey(Playlist, on_delete=models.CASCADE)
+    song = models.ForeignKey(Song, on_delete=models.CASCADE)
+    order_index = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = ("playlist", "song")
+        ordering = ["order_index"]
+
+class Favorite(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="favorites")
+    song = models.ForeignKey(Song, on_delete=models.CASCADE, related_name="favorited_by")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "song")
+--------------------------------------------------
+
+Auto-extract metadata (optional): music/signals.py
+--------------------------------------------------
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from .models import Song
+from mutagen import File as MutagenFile
+
+@receiver(post_save, sender=Song)
+def extract_metadata(sender, instance, created, **kwargs):
+    if created and instance.audio_file:
+        try:
+            mf = MutagenFile(instance.audio_file.path)
+            if mf and mf.info:
+                instance.duration_seconds = int(mf.info.length)
+                instance.save(update_fields=["duration_seconds"])
+        except Exception:
+            pass
+--------------------------------------------------
+
+Register signals in music/apps.py and config:
+- In music/apps.py:
+--------------------------------------------------
+from django.apps import AppCompatActivity
+class MusicConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "music"
+
+    def ready(self):
+        import music.signals  # noqa
+--------------------------------------------------
+- And in config/settings.py replace "music" with "music.apps.MusicConfig" in INSTALLED_APPS if necessary.
+
+music/serializers.py:
+--------------------------------------------------
+from rest_framework import serializers
+from .models import Song, Playlist, PlaylistSong, Favorite
+
+class SongSerializer(serializers.ModelSerializer):
+    uploaded_by_username = serializers.ReadOnlyField(source="uploaded_by.username")
+
+    class Meta:
+        model = Song
+        fields = "__all__"
+        read_only_fields = ("uploaded_by", "duration_seconds", "created_at")
+
+class PlaylistSongSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PlaylistSong
+        fields = ("id", "playlist", "song", "order_index")
+
+class PlaylistSerializer(serializers.ModelSerializer):
+    songs = SongSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Playlist
+        fields = ("id", "name", "created_by", "is_public", "songs", "created_at")
+        read_only_fields = ("created_by", "created_at")
+
+class FavoriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Favorite
+        fields = ("id", "user", "song", "created_at")
+        read_only_fields = ("user", "created_at")
+--------------------------------------------------
+
+music/permissions.py (optional fine-grained):
+--------------------------------------------------
+from rest_framework.permissions import BasePermission, SAFE_METHODS
+class IsOwnerOrReadOnly(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        if request.method in SAFE_METHODS:
+            return True
+        owner = getattr(obj, "created_by", None) or getattr(obj, "uploaded_by", None)
+        return owner == request.user
+--------------------------------------------------
+
+music/views.py (ViewSets + JWT auth endpoints):
+--------------------------------------------------
+from rest_framework import viewsets, permissions, filters
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from django.shortcuts import get_object_or_404
+
+from .models import Song, Playlist, PlaylistSong, Favorite
+from .serializers import SongSerializer, PlaylistSerializer, PlaylistSongSerializer, FavoriteSerializer
+from .permissions import IsOwnerOrReadOnly
+
+class SongViewSet(viewsets.ModelViewSet):
+    queryset = Song.__class__.objects.none()  # placeholder for type hints
+    queryset = Song.objects.all().select_related("uploaded_by")
+    serializer_class = SongSerializer
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["title", "artist", "album", "genre"]
+    ordering_fields = ["created_at", "title", "artist", "duration_seconds"]
+
+    def perform_create(self, serializer):
+        serializer.save(uploaded_by=self.request.user)
+
+    def get_permissions(self):
+        if self.action in ["list", "retrieve"]:
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated()]
+
+class PlaylistViewSet(viewsets.ModelViewSet):
+    queryset = Playlist.objects.all().select_related("created_by").prefetch_related("songs")
+    serializer_class = PlaylistSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    def get_permissions(self):
+        if self.action in ["list", "retrieve"]:
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated()]
+
+    @action(detail=True, methods=["post"], url_path="add-song")
+    def add_song(self, request, pk=None):
+        playlist = self.get_object()
+        song_id = request.data.get("song_id")
+        order_index = request.data.get("order_index", 0)
+        PlaylistSong.objects.create(playlist=playlist, song_id=song_id, order_index=order_index)
+        return Response({"status": "added"})
+
+    @action(detail=True, methods=["post"], url_path="remove-song")
+    def remove_song(self, request, pk=None):
+        playlist = self.get_object()
+        song_id = request.data.get("song_id")
+        PlaylistSong.objects.filter(playlist=playlist, song_id=song_id).delete()
+        return Response({"status": "removed"})
+
+class FavoriteViewSet(viewsets.ModelViewSet):
+    serializer_class = FavoriteSerializer
+
+    def get_queryset(self):
+        return Favorite.objects.filter(user=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+--------------------------------------------------
+
+music/urls.py:
+--------------------------------------------------
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from .views import SongViewSet, PlaylistViewSet, FavoriteViewSet
+
+router = DefaultRouter()
+router.register(r"songs", SongViewSet, basename="song")
+router.register(r"playlists", PlaylistViewSet, basename="playlist")
+router.register(r"favorites", FavoriteViewSet, basename="favorite")
+
+urlpatterns = [
+    path("", include(router.urls)),
+    path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+]
+--------------------------------------------------
+
+Migrate & admin:
+--------------------------------------------------
+python manage.py makemigrations
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+--------------------------------------------------
+
+Test with Postman:
+- POST /api/auth/token/  (username, password) -> access, refresh
+- GET  /api/songs/       (public list)
+- POST /api/songs/       (multipart: audio_file, title, etc.) [Auth]
+- GET  /api/playlists/   (public list, or filter yours)
+- POST /api/playlists/   [Auth]
+- POST /api/playlists/{id}/add-song/ {"song_id": <id>, "order_index": 1}
+- GET  /api/favorites/   [Auth]
+- POST /api/favorites/   {"song": <id>} [Auth]
+
+--------------------------------------------------------------------
+4) FRONTEND: REACT + BOOTSTRAP SETUP
+--------------------------------------------------------------------
+cd ../..
+mkdir frontend && cd frontend
+
+# Use Vite (fast)
+npm create vite@latest . -- --template react
+npm install
+npm install axios react-router-dom bootstrap react-bootstrap
+# Optional state mgmt: npm i zustand or npm i @reduxjs/toolkit react-redux
+
+# Import Bootstrap in src/main.jsx:
+import 'bootstrap/dist/css/bootstrap.min.css';
+
+Folder structure suggestion:
+src/
+├── api/
+│   └── client.js
+├── components/
+│   ├── Navbar.jsx
+│   ├── AudioPlayer.jsx
+│   ├── SongCard.jsx
+│   ├── PlaylistCard.jsx
+│   └── QueueDrawer.jsx
+├── context/
+│   └── AuthContext.jsx
+├── pages/
+│   ├── Home.jsx
+│   ├── Library.jsx
+│   ├── Upload.jsx
+│   ├── Playlist.jsx
+│   ├── Login.jsx
+│   └── Register.jsx
+├── hooks/
+│   └── useAudio.js
+└── main.jsx, App.jsx
+
+Create .env for frontend (Vite):
+--------------------------------------------------
+VITE_API_BASE=http://127.0.0.1:8000/api
+--------------------------------------------------
+
+src/api/client.js:
+--------------------------------------------------
+import axios from "axios";
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE,
+});
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+export default api;
+--------------------------------------------------
+
+src/context/AuthContext.jsx (simple JWT storage):
+--------------------------------------------------
+import { createContext, useContext, useState } from "react";
+import api from "../api/client";
+
+const AuthCtx = createContext(null);
+export const useAuth = () => useContext(AuthCtx);
+
+export default function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+
+  const login = async (username, password) => {
+    const { data } = await api.post("/auth/token/", { username, password });
+    localStorage.setItem("access", data.access);
+    localStorage.setItem("refresh", data.refresh);
+    setUser({ username });
+  };
+
+  const logout = () => {
+    localStorage.removeItem("access");
+    localStorage.removeItem("refresh");
+    setUser(null);
+  };
+
+  return <AuthCtx.Provider value={{ user, login, logout }}>{children}</AuthCtx.Provider>;
+}
+--------------------------------------------------
+
+src/hooks/useAudio.js (HTML5 audio control):
+--------------------------------------------------
+import { useEffect, useRef, useState } from "react";
+
+export default function useAudio() {
+  const audioRef = useRef(new Audio());
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    const onTime = () => setProgress(audio.currentTime);
+    const onLoaded = () => setDuration(audio.duration || 0);
+    const onEnded = () => setIsPlaying(false);
+    audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("loadedmetadata", onLoaded);
+    audio.addEventListener("ended", onEnded);
+    return () => {
+      audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("loadedmetadata", onLoaded);
+      audio.removeEventListener("ended", onEnded);
+    };
+  }, []);
+
+  const load = (src) => {
+    const audio = audioRef.current;
+    audio.src = src;
+    audio.play();
+    setIsPlaying(true);
+  };
+
+  const play = () => audioRef.current.play().then(() => setIsPlaying(true));
+  const pause = () => { audioRef.current.pause(); setIsPlaying(false); };
+  const seek = (time) => { audioRef.current.currentTime = time; };
+  const setVol = (v) => { audioRef.current.volume = v; setVolume(v); };
+
+  return { audioRef, isPlaying, progress, duration, volume, load, play, pause, seek, setVol };
+}
+--------------------------------------------------
+
+src/components/AudioPlayer.jsx (UI sketch):
+--------------------------------------------------
+import { useState } from "react";
+import useAudio from "../hooks/useAudio";
+
+export default function AudioPlayer({ currentSong }) {
+  const { isPlaying, progress, duration, volume, load, play, pause, seek, setVol } = useAudio();
+  const [loaded, setLoaded] = useState(false);
+
+  // Load when song changes
+  if (currentSong && !loaded) {
+    load(currentSong.audio_file);
+    setLoaded(true);
+  }
+
+  return (
+    <div className="d-flex align-items-center gap-2 p-2 border rounded">
+      <button className="btn btn-primary" onClick={isPlaying ? pause : play}>
+        {isPlaying ? "Pause" : "Play"}
+      </button>
+      <input type="range" min="0" max={duration || 0} step="1" value={progress} onChange={(e) => seek(+e.target.value)} />
+      <span className="text-muted">{Math.floor(progress)} / {Math.floor(duration)}s</span>
+      <input type="range" min="0" max="1" step="0.01" value={volume} onChange={(e) => setVol(+e.target.value)} />
+    </div>
+  );
+}
+--------------------------------------------------
+
+src/pages/Upload.jsx (multipart upload):
+--------------------------------------------------
+import { useState } from "react";
+import api from "../api/client";
+
+export default function Upload() {
+  const [file, setFile] = useState(null);
+  const [title, setTitle] = useState("");
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    const form = new FormData();
+    form.append("audio_file", file);
+    form.append("title", title);
+    const { data } = await api.post("/songs/", form, { headers: { "Content-Type": "multipart/form-data" } });
+    alert("Uploaded: " + data.title);
+  };
+
+  return (
+    <form className="p-3" onSubmit={onSubmit}>
+      <input className="form-control mb-2" type="text" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <input className="form-control mb-2" type="file" accept="audio/*" onChange={(e) => setFile(e.target.files[0])} />
+      <button className="btn btn-success" disabled={!file || !title}>Upload</button>
+    </form>
+  );
+}
+--------------------------------------------------
+
+Run frontend:
+npm run dev
+
+--------------------------------------------------------------------
+5) INTEGRATION & MANUAL TESTING
+--------------------------------------------------------------------
+- Ensure backend runs at http://127.0.0.1:8000
+- Ensure frontend VITE_API_BASE points to backend /api
+- Test auth: login, store token
+- Upload a song, verify it appears in GET /songs/
+- Create playlist and add song via action endpoints
+- Play a song from frontend using its audio_file URL
+
+--------------------------------------------------------------------
+6) NON-FUNCTIONAL REQUIREMENTS
+--------------------------------------------------------------------
+Security:
+- Use HTTPS in production (Nginx + certbot)
+- Keep SECRET_KEY and DB credentials in env vars
+- Validate file types for uploads (mp3, wav); set FILE_UPLOAD_MAX_MEMORY_SIZE
+- Enable CORS only for known origins in prod
+
+Performance:
+- Pagination on list endpoints
+- Use select_related/prefetch_related
+- Consider CDN for media in prod (S3 + CloudFront)
+
+Usability:
+- Responsive Bootstrap grid
+- Keyboard shortcuts (space to play/pause)
+- Dark/Light theme toggle
+
+--------------------------------------------------------------------
+7) TESTING
+--------------------------------------------------------------------
+Backend:
+- pytest or Django TestCase for models, serializers, views
+- Example: test uploading song requires auth; test metadata extraction
+
+Frontend:
+- React Testing Library for component behavior
+- Test login flow, upload form, player controls
+
+API Contract:
+- Use drf-spectacular to expose OpenAPI at /api/schema/ and /api/schema/swagger-ui/
+
+--------------------------------------------------------------------
+8) DEPLOYMENT (Docker + Nginx + Gunicorn)
+--------------------------------------------------------------------
+Dockerfile (backend):
+--------------------------------------------------
+FROM python:3.12-slim
+WORKDIR /app
+COPY backend/requirements.txt /app/
+RUN pip install --no-cache-dir -r requirements.txt
+COPY backend /app
+ENV DJANGO_SETTINGS_MODULE=config.settings
+RUN python manage.py collectstatic --noinput || true
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]
+--------------------------------------------------
+
+Dockerfile (frontend):
+--------------------------------------------------
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY frontend/package*.json ./
+RUN npm install
+COPY frontend ./
+RUN npm run build
+
+FROM nginx:alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
+--------------------------------------------------
+
+docker-compose.yml (example sketch):
+--------------------------------------------------
+version: "3.9"
+services:
+  backend:
+    build: ./
+    ports: ["8000:8000"]
+    env_file: backend/.env
+    volumes: ["./backend/media:/app/media"]
+  frontend:
+    build: ./
+    ports: ["3000:80"]
+    depends_on: ["backend"]
+  # Add db service if not using SQLite
+--------------------------------------------------
+
+Nginx (prod):
+- Proxy /api to backend:8000
+- Serve frontend static from /usr/share/nginx/html
+- Enable gzip, caching
+- TLS via certbot
+
+--------------------------------------------------------------------
+9) CI/CD (GitHub Actions sketch)
+--------------------------------------------------------------------
+- Lint & test on push
+- Build Docker images
+- Deploy to server (SSH) or to a PaaS
+
+.github/workflows/ci.yml:
+--------------------------------------------------
+name: CI
+on: [push, pull_request]
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements.txt
+      - run: python -m pytest
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: cd frontend && npm ci && npm run build
+--------------------------------------------------
+
+--------------------------------------------------------------------
+10) PROJECT TIMELINE (Suggested)
+--------------------------------------------------------------------
+Day 1-2: Backend scaffolding, models, JWT, CORS
+Day 3: Song upload, metadata, playlists endpoints
+Day 4: Frontend setup, auth pages, API client
+Day 5: Library list, upload page, basic player
+Day 6: Playlists & queue UI, polish
+Day 7: Tests, docs, Docker, final fixes
+
+--------------------------------------------------------------------
+11) CHECKLIST (FINAL AUDIT)
+--------------------------------------------------------------------
+[ ] README updated with features, setup
+[ ] .env samples for backend & frontend
+[ ] All core endpoints working & documented
+[ ] Upload validation, size/type checks
+[ ] Pagination on lists
+[ ] Player controls: play, pause, seek, volume
+[ ] Playlists CRUD and add/remove song
+[ ] Favorites (optional MVP)
+[ ] Dark/Light mode
+[ ] Basic unit tests pass
+[ ] Docker build works
+[ ] Deployed behind Nginx (prod)
+
+--------------------------------------------------------------------
+12) .ENV TEMPLATES
+--------------------------------------------------------------------
+backend/.env.example
+--------------------------------------------------
+SECRET_KEY=change-me
+DEBUG=True
+ALLOWED_HOSTS=127.0.0.1,localhost
+CORS_ALLOWED_ORIGINS=http://127.0.0.1:5173,http://localhost:5173
+ACCESS_TOKEN_LIFETIME_MIN=60
+REFRESH_TOKEN_LIFETIME_DAYS=7
+# SQLite default; OR configure Postgres:
+# POSTGRES_DB=musicdb
+# POSTGRES_USER=musicuser
+# POSTGRES_PASSWORD=supersecret
+# POSTGRES_HOST=127.0.0.1
+# POSTGRES_PORT=5432
+--------------------------------------------------
+
+frontend/.env.example
+--------------------------------------------------
+VITE_API_BASE=http://127.0.0.1:8000/api
+--------------------------------------------------
+
+--------------------------------------------------------------------
+13) API QUICK REFERENCE
+--------------------------------------------------------------------
+Auth:
+- POST /api/auth/token/ {username, password}
+- POST /api/auth/token/refresh/ {refresh}
+
+Songs:
+- GET  /api/songs/?search=love&ordering=title
+- POST /api/songs/ (multipart)  [Auth]
+- GET  /api/songs/{id}/
+- PATCH/DELETE /api/songs/{id}/ [Owner]
+
+Playlists:
+- GET  /api/playlists/
+- POST /api/playlists/ {name} [Auth]
+- POST /api/playlists/{id}/add-song/ {"song_id": 1, "order_index": 0} [Owner]
+- POST /api/playlists/{id}/remove-song/ {"song_id": 1} [Owner]
+
+Favorites:
+- GET  /api/favorites/ [Auth]
+- POST /api/favorites/ {"song": 1} [Auth]
+
+--------------------------------------------------------------------
+14) FUTURE ENHANCEMENTS (NEXT PHASE)
+--------------------------------------------------------------------
+- Lyrics integration via external API
+- Recently played & history
+- Recommendation engine (collaborative filtering or content-based)
+- PWA offline caching of last played tracks
+- Social sharing of playlists, follow users
+- Waveform visualization (wavesurfer.js), audio EQ/visualizer (Web Audio API)
+- S3/CloudFront for media, signed URLs
+
+--------------------------------------------------------------------
+NOTES
+--------------------------------------------------------------------
+- Keep commits small and descriptive
+- Use feature branches and PR reviews
+- Add drf-spectacular UI at /api/schema/swagger-ui/
+- Consider rate limiting & throttling in DRF for public endpoints

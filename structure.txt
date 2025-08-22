@@ -1,0 +1,5 @@
+write the complete file structure of the project music-player-app
+and also write the file names of each folder and file:
+music-player-app/
+  ├── music-player-app/
+  │   ├── __init__.py
